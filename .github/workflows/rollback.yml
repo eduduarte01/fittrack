@@ -1,0 +1,66 @@
+name: Rollback
+
+run-name: "Rollback simulation to ${{ inputs.release_tag }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Published Release tag to restore (for example, v0.1.0)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  deployments: write
+
+jobs:
+  rollback:
+    name: Simulate rollback
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+    steps:
+      - name: Check out the selected Release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag }}
+          fetch-depth: 0
+
+      - name: Validate the published Release
+        id: validate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null
+          release_sha="$(git rev-parse "refs/tags/${RELEASE_TAG}^{commit}")"
+          echo "release_sha=$release_sha" >> "$GITHUB_OUTPUT"
+
+      - name: Record the simulated version switch
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          RELEASE_SHA: ${{ steps.validate.outputs.release_sha }}
+        run: |
+          set -euo pipefail
+          echo "::notice title=Simulation only::No live hosting target is configured; no production application is changed."
+          printf 'Simulated rollback target: %s\nCommit: %s\nLive deployment: none (academic simulation only)\n' \
+            "$RELEASE_TAG" "$RELEASE_SHA" | tee rollback-simulation.txt
+
+      - name: Mark the selected Release as Latest for the simulation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          release_id="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" --jq '.id')"
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$release_id" \
+            -f make_latest=true >/dev/null
+
+      - name: Save the simulation record
+        uses: actions/upload-artifact@v4
+        with:
+          name: rollback-${{ inputs.release_tag }}
+          path: rollback-simulation.txt
+          if-no-files-found: error
