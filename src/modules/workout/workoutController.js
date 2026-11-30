@@ -21,12 +21,17 @@ export const showCreateForm = async (req, res) => {
 export const createWorkout = async (req, res) => {
   try {
     const { title, description, video_url, category_id } = req.body;
+    if (typeof title !== "string" || title.trim().length === 0) {
+      req.flash("error", "O título do treino é obrigatório.");
+      return res.redirect("/workouts/create");
+    }
+
     const userId = req.session.user.id;
 
     const capa = req.file ? req.file.filename : null;
 
     await Workout.create({
-      title,
+      title: title.trim(),
       description,
       video_url,
       category_id,
