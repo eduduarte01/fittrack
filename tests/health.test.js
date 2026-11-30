@@ -1,11 +1,12 @@
-import { describe, test, expect } from 'vitest'
+import { describe, test, expect } from 'vitest';
+import request from 'supertest';
+import app from '../src/app.js';
 
 describe('Health Check', () => {
-    test('GET /health - deve retornar status OK', async () => {
-        const response = await fetch('http://localhost:3000/health')
-        const body = await response.json()
+  test('GET /health - deve retornar status OK', async () => {
+    const response = await request(app).get('/health');
 
-        expect(response.status).toBe(200)
-        expect(body.status).toBe('OK')
-    })
-})
+    expect(response.status).toBe(200);
+    expect(response.body.status).toBe('OK');
+  });
+});
